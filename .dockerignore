@@ -1,0 +1,8 @@
+# The build needs go.mod, go.sum, cmd/ and pkg/. Leave out the rest, mainly the
+# git history, so it isn't sent to Docker and can't change a build's cache key.
+.git
+.github
+.golangci.yml
+.dockerignore
+*.md
+examples

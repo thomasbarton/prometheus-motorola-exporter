@@ -10,7 +10,7 @@ COPY . .
 # CI passes the image tag, commit and branch; they show in --version, the
 # startup log line and moto_exporter_build_info. Left empty, the version is dev.
 ARG VERSION REVISION BRANCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags="-w -s \
         -X github.com/prometheus/common/version.Version=${VERSION} \
         -X github.com/prometheus/common/version.Revision=${REVISION} \

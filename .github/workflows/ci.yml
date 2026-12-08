@@ -93,3 +93,7 @@ jobs:
             VERSION=${{ steps.tags.outputs.build_tag }}
             REVISION=${{ github.sha }}
             BRANCH=${{ github.ref_name }}
+          # Reuse unchanged layers, such as the module download, from the
+          # last build in GitHub's Actions cache.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
