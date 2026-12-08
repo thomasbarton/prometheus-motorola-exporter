@@ -47,7 +47,8 @@ type Server struct {
 
 	meta *metaMetrics
 
-	// mu guards the channel and device gauges while record replaces them.
+	// mu guards the channel and device gauges while record replaces them or
+	// clear removes them.
 	mu sync.RWMutex
 
 	registry serverRegistry
@@ -103,7 +104,7 @@ func (s *Server) RegisterMetrics(reg serverRegistry) error {
 }
 
 // seriesVecs are the channel and device gauges, which record replaces on
-// every successful collection.
+// every successful collection and clear removes after a failed one.
 func (s *Server) seriesVecs() []*prometheus.GaugeVec {
 	var vecs []*prometheus.GaugeVec
 	vecs = append(vecs, s.downstream.vecs()...)
@@ -144,11 +145,13 @@ func (s *Server) Collect() error {
 
 	err := s.gatherer.Login()
 	if err != nil {
+		s.clear()
 		s.meta.Attempts.WithLabelValues(resultLoginFailed).Inc()
 		return err
 	}
 	collect, err := s.gatherer.Gather()
 	if err != nil {
+		s.clear()
 		s.meta.Attempts.WithLabelValues(resultGatherFailed).Inc()
 		return err
 	}
@@ -168,9 +171,7 @@ func (s *Server) record(c *gather.Collection) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, v := range s.seriesVecs() {
-		v.Reset()
-	}
+	s.resetSeries()
 	for i := range c.Downstream {
 		s.downstream.RecordOne(&c.Downstream[i])
 	}
@@ -178,6 +179,23 @@ func (s *Server) record(c *gather.Collection) {
 		s.upstream.RecordOne(&c.Upstream[i])
 	}
 	s.device.RecordOne(c)
+}
+
+// clear removes the channel and device series after a failed collection, so
+// /metrics doesn't serve old values as current ones. Prometheus marks them
+// stale on its next scrape, and graphs show a gap until a collection works.
+func (s *Server) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.resetSeries()
+}
+
+// resetSeries removes every channel and device series. Hold mu to call it.
+func (s *Server) resetSeries() {
+	for _, v := range s.seriesVecs() {
+		v.Reset()
+	}
 }
 
 // nextDelay is how long after the start of one collection the next starts.

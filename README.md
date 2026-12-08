@@ -65,15 +65,17 @@ Use "prometheus-moto-exporter [command] --help" for more information about a com
 
 Every collection logs in to the modem again, and some modems (the MB8600 and MB8611 at least) lock the admin account after too many logins in a short window.
 Unless you need sub-minute data, set `--interval` to something like `15m`.
-Scraping `/metrics` doesn't trigger a login; it serves the values from the last collection.
+Scraping `/metrics` doesn't trigger a login; it serves what the last collection got.
 
 ### Collection results and backoff
 
-`/metrics` keeps the last values it collected when a collection fails, so check
-`moto_collection_last_success_timestamp_seconds` and
-`moto_collection_attempts_total{result}` (`success`, `login_failed`,
-`gather_failed`) to know whether they are current. `moto_device_uptime_seconds`
-drops when the modem reboots.
+When a collection fails, `/metrics` drops the channel and device series until
+one succeeds, so graphs show a gap rather than the last values. The
+`moto_collection_*` metrics stay:
+`moto_collection_last_success_timestamp_seconds` says when the modem last
+answered, and `moto_collection_attempts_total{result}` (`success`,
+`login_failed`, `gather_failed`) counts the outcomes.
+`moto_device_uptime_seconds` drops when the modem reboots.
 
 `--max-backoff 30m` doubles the wait after each failure in a row, up to 30
 minutes, instead of retrying every `--interval`. `--event-log=false` stops

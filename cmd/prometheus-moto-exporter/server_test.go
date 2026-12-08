@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +59,39 @@ func TestRecordReplacesSeries(t *testing.T) {
 		return
 	}
 	t.Fatal("no moto_downstream_channel_signal_noise_ratio")
+}
+
+func TestFailedCollectionClearsSeries(t *testing.T) {
+	modem := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "<html>busy</html>", http.StatusServiceUnavailable)
+	}))
+	defer modem.Close()
+	endpoint, _ := url.Parse(modem.URL + "/HNAP1/")
+	g, err := gather.New(endpoint, "admin", "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, _ := testServer(t)
+	s.gatherer = g
+	s.record(&gather.Collection{Downstream: []hnap.DownstreamInfo{
+		{ID: 8, ChannelID: 11, Modulation: "QAM256", LockStatus: "Locked", Signal: 38.8},
+	}})
+	if n := testutil.CollectAndCount(s.downstream.Signal); n != 1 {
+		t.Fatalf("%d downstream series before the failure, want 1", n)
+	}
+
+	if err := s.Collect(); err == nil {
+		t.Fatal("collected from a modem answering 503")
+	}
+	for _, v := range s.seriesVecs() {
+		if n := testutil.CollectAndCount(v); n != 0 {
+			t.Fatalf("%d series left after a failed collection, want 0", n)
+		}
+	}
+	if n := testutil.ToFloat64(s.meta.Attempts.WithLabelValues(resultLoginFailed)); n != 1 {
+		t.Fatalf("%v failed logins counted, want 1", n)
+	}
 }
 
 func TestScrapeNeverSeesHalfRecorded(t *testing.T) {
