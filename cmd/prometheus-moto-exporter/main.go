@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -85,12 +86,13 @@ func App() *cobra.Command {
 
 		ctx, cancel := context.WithCancel(context.Background())
 
+		// SIGTERM is what docker stop sends; SIGINT is Ctrl-C.
 		sigsent := make(chan os.Signal, 1)
-		signal.Notify(sigsent, os.Interrupt)
+		signal.Notify(sigsent, os.Interrupt, syscall.SIGTERM)
 
 		go func() {
-			<-sigsent
-			logrus.Info("SIGINT: shutting down server")
+			sig := <-sigsent
+			logrus.WithField("signal", sig).Info("shutting down server")
 			cancel()
 		}()
 
