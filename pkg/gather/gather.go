@@ -32,6 +32,10 @@ type Gatherer struct {
 	mu         *sync.RWMutex
 	privateKey []byte
 	client     *http.Client
+
+	// EventLog adds GetMotoStatusLog to every collection. Nothing reads its
+	// response; it is there because it always was.
+	EventLog bool
 }
 
 func New(endpoint *url.URL, username, password string) (*Gatherer, error) {
@@ -41,6 +45,8 @@ func New(endpoint *url.URL, username, password string) (*Gatherer, error) {
 		endpoint: endpoint,
 
 		mu: &sync.RWMutex{},
+
+		EventLog: true,
 
 		client: &http.Client{
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -235,17 +241,20 @@ func (g *Gatherer) Gather() (*Collection, error) {
 
 	log := logrus.WithField("action", actionURI)
 
-	data, err := json.Marshal(hnap.GetMultipleRequestData(
+	actions := []string{
 		hnap.GetHomeAddress,
 		hnap.GetHomeConnection,
 		hnap.GetMotoLagStatus,
 		hnap.GetMotoStatusConnectionInfo,
 		hnap.GetMotoStatusDownstreamChannelInfo,
-		hnap.GetMotoStatusLog,
 		hnap.GetMotoStatusSoftware,
 		hnap.GetMotoStatusStartupSequence,
 		hnap.GetMotoStatusUpstreamChannelInfo,
-	))
+	}
+	if g.EventLog {
+		actions = append(actions, hnap.GetMotoStatusLog)
+	}
+	data, err := json.Marshal(hnap.GetMultipleRequestData(actions...))
 	if err != nil {
 		return nil, err
 	}

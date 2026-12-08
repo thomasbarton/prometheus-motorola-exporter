@@ -43,18 +43,34 @@ Available Commands:
   help        Help about any command
 
 Flags:
-      --bind string         http server bind address (default "127.0.0.1:9731")
-      --debug               enable debug logging
-      --endpoint string     modem HNAP endpoint (default "http://192.168.100.1/HNAP1/")
-  -h, --help                help for prometheus-moto-exporter
-      --interval duration   how often to login and collect metrics from the modem (default 30s)
-      --password string     modem HNAP password (default "motorola")
-      --username string     modem HNAP username (default "admin")
+      --bind string              http server bind address (default "127.0.0.1:9731")
+      --debug[=true|false]       enable debug logging
+      --endpoint string          modem HNAP endpoint (default "http://192.168.100.1/HNAP1/")
+      --event-log[=true|false]   request the modem's event log with every collection (it is not exported) (default true)
+  -h, --help[=true|false]        help for prometheus-moto-exporter
+      --interval duration        how often to login and collect metrics from the modem (default 30s)
+      --max-backoff duration     after failed collections, double the wait per failure in a row up to this; 0 retries every interval
+      --password string          modem HNAP password (default "motorola")
+      --username string          modem HNAP username (default "admin")
+
+Use "prometheus-moto-exporter [command] --help" for more information about a command.
 ```
 
 Every collection logs in to the modem again, and some modems (the MB8600 and MB8611 at least) lock the admin account after too many logins in a short window.
 Unless you need sub-minute data, set `--interval` to something like `15m`.
 Scraping `/metrics` doesn't trigger a login; it serves the values from the last collection.
+
+### Collection results and backoff
+
+`/metrics` keeps the last values it collected when a collection fails, so check
+`moto_collection_last_success_timestamp_seconds` and
+`moto_collection_attempts_total{result}` (`success`, `login_failed`,
+`gather_failed`) to know whether they are current. `moto_device_uptime_seconds`
+drops when the modem reboots.
+
+`--max-backoff 30m` doubles the wait after each failure in a row, up to 30
+minutes, instead of retrying every `--interval`. `--event-log=false` stops
+requesting the modem's event log, which is not exported.
 
 ## See it - `/metrics`
 

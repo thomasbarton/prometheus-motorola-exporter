@@ -28,6 +28,9 @@ func App() *cobra.Command {
 		username string
 		password string
 		interval time.Duration
+
+		maxBackoff time.Duration
+		eventLog   bool
 	)
 
 	cmd := &cobra.Command{
@@ -42,6 +45,8 @@ func App() *cobra.Command {
 	// too many attempts in a short window - keep this conservative (tens of
 	// minutes) rather than the historical hardcoded 30s default.
 	cmd.Flags().DurationVar(&interval, "interval", time.Second*30, "how often to login and collect metrics from the modem")
+	cmd.Flags().DurationVar(&maxBackoff, "max-backoff", 0, "after failed collections, double the wait per failure in a row up to this; 0 retries every interval")
+	cmd.Flags().BoolVar(&eventLog, "event-log", true, "request the modem's event log with every collection (it is not exported)")
 
 	cmd.PersistentFlags().StringVar(&endpoint, "endpoint", "http://192.168.100.1/HNAP1/", "modem HNAP endpoint")
 	cmd.PersistentFlags().StringVar(&username, "username", "admin", "modem HNAP username")
@@ -70,6 +75,7 @@ func App() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		gatherer.EventLog = eventLog
 
 		server, err := NewServer(gatherer)
 		if err != nil {
@@ -88,7 +94,7 @@ func App() *cobra.Command {
 			cancel()
 		}()
 
-		err = server.Run(ctx, bindAddr, interval)
+		err = server.Run(ctx, bindAddr, interval, maxBackoff)
 		if err != nil {
 			logrus.WithError(err).Error("server error")
 			return err

@@ -136,7 +136,24 @@ func (s *Server) Collect() error {
 	return nil
 }
 
-func (s *Server) Run(ctx context.Context, addr string, interval time.Duration) error {
+// nextDelay is how long after the start of one collection the next starts.
+// Each failure in a row doubles it, up to maxBackoff. A maxBackoff at or
+// below interval turns this off.
+func nextDelay(interval, maxBackoff time.Duration, failures int) time.Duration {
+	if failures == 0 || maxBackoff <= interval {
+		return interval
+	}
+	d := interval
+	for i := 0; i < failures && d < maxBackoff; i++ {
+		d *= 2
+	}
+	if d > maxBackoff {
+		d = maxBackoff
+	}
+	return d
+}
+
+func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time.Duration) error {
 	log := logrus.WithField("context", "server")
 
 	mux := http.NewServeMux()
@@ -166,26 +183,40 @@ func (s *Server) Run(ctx context.Context, addr string, interval time.Duration) e
 	group, groupCtx := errgroup.WithContext(collectCtx)
 	group.Go(func() error {
 		log := log.WithField("context", "collect")
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-
-		collect := func() {
-			// TODO: add retry handling
+		collect := func() bool {
 			log.Info("collecting")
 			err := s.Collect()
 			if err != nil {
 				log.WithError(err).Error("collection error")
-				return
+				return false
 			}
 			log.Info("completed successfully")
+			return true
 		}
 
-		collect()
-
+		// Collections start interval apart, or straight after one another
+		// when one takes longer than that, as the ticker this replaces did.
+		failures := 0
+		timer := time.NewTimer(0)
+		defer timer.Stop()
 		for {
 			select {
-			case <-ticker.C:
-				collect()
+			case <-timer.C:
+				start := time.Now()
+				if collect() {
+					failures = 0
+				} else {
+					failures++
+				}
+				delay := nextDelay(interval, maxBackoff, failures)
+				if delay > interval {
+					log.Infof("%d failed in a row, next collection in %s", failures, delay)
+				}
+				wait := delay - time.Since(start)
+				if wait < 0 {
+					wait = 0
+				}
+				timer.Reset(wait)
 			case <-collectCtx.Done():
 				return nil
 			}
