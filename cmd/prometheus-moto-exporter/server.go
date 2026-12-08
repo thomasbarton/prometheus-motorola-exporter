@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -44,11 +45,14 @@ type Server struct {
 
 	meta *metaMetrics
 
+	// mu guards the channel and device gauges while record replaces them.
+	mu sync.RWMutex
+
 	registry serverRegistry
 }
 
-func NewServer(gatherer *gather.Gatherer) (*Server, error) {
-	s := &Server{
+func newServer(gatherer *gather.Gatherer) *Server {
+	return &Server{
 		gatherer: gatherer,
 
 		upstream:   NewUpstreamMetrics(),
@@ -56,6 +60,10 @@ func NewServer(gatherer *gather.Gatherer) (*Server, error) {
 		device:     NewDeviceMetrics(),
 		meta:       NewMetaMetrics(),
 	}
+}
+
+func NewServer(gatherer *gather.Gatherer) (*Server, error) {
+	s := newServer(gatherer)
 
 	// Add the metrics to the default registerer, user can change this later if
 	// they're using another.
@@ -80,23 +88,41 @@ func NewServer(gatherer *gather.Gatherer) (*Server, error) {
 func (s *Server) RegisterMetrics(reg serverRegistry) error {
 	s.registry = reg
 
-	groups := []interface {
-		RegisterMetrics(prometheus.Registerer) error
-	}{
-		s.upstream,
-		s.downstream,
-		s.device,
-		s.meta,
+	err := s.meta.RegisterMetrics(reg)
+	if err != nil {
+		return err
 	}
+	return reg.Register(&guardedCollector{mu: &s.mu, vecs: s.seriesVecs()})
+}
 
-	for _, group := range groups {
-		err := group.RegisterMetrics(reg)
-		if err != nil {
-			return err
-		}
+// seriesVecs are the channel and device gauges, which record replaces on
+// every successful collection.
+func (s *Server) seriesVecs() []*prometheus.GaugeVec {
+	var vecs []*prometheus.GaugeVec
+	vecs = append(vecs, s.downstream.vecs()...)
+	vecs = append(vecs, s.upstream.vecs()...)
+	return append(vecs, s.device.vecs()...)
+}
+
+// guardedCollector reports gauges under a read lock, so a scrape waits while
+// record clears and refills them instead of seeing them half done.
+type guardedCollector struct {
+	mu   *sync.RWMutex
+	vecs []*prometheus.GaugeVec
+}
+
+func (g *guardedCollector) Describe(ch chan<- *prometheus.Desc) {
+	for _, v := range g.vecs {
+		v.Describe(ch)
 	}
+}
 
-	return nil
+func (g *guardedCollector) Collect(ch chan<- prometheus.Metric) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, v := range g.vecs {
+		v.Collect(ch)
+	}
 }
 
 func (s *Server) Collect() error {
@@ -120,20 +146,31 @@ func (s *Server) Collect() error {
 		return err
 	}
 
-	for _, info := range collect.Downstream {
-		s.downstream.RecordOne(&info)
-	}
-
-	for _, info := range collect.Upstream {
-		s.upstream.RecordOne(&info)
-	}
-
-	s.device.RecordOne(collect)
+	s.record(collect)
 
 	s.meta.Attempts.WithLabelValues(resultSuccess).Inc()
 	s.meta.LastSuccess.SetToCurrentTime()
 
 	return nil
+}
+
+// record replaces the channel and device series with one collection's. A
+// series the modem no longer reports, such as a channel whose modulation
+// changed, would otherwise keep its last value until the exporter restarts.
+func (s *Server) record(c *gather.Collection) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, v := range s.seriesVecs() {
+		v.Reset()
+	}
+	for i := range c.Downstream {
+		s.downstream.RecordOne(&c.Downstream[i])
+	}
+	for i := range c.Upstream {
+		s.upstream.RecordOne(&c.Upstream[i])
+	}
+	s.device.RecordOne(c)
 }
 
 // nextDelay is how long after the start of one collection the next starts.
@@ -377,8 +414,9 @@ func NewDownstreamMetrics() *downstreamMetrics {
 	}
 }
 
-func (m *downstreamMetrics) RegisterMetrics(reg prometheus.Registerer) error {
-	cs := []prometheus.Collector{
+// vecs lists the downstream channel gauges.
+func (m *downstreamMetrics) vecs() []*prometheus.GaugeVec {
+	return []*prometheus.GaugeVec{
 		m.Locked,
 		m.Frequency,
 		m.Uncorrected,
@@ -386,15 +424,6 @@ func (m *downstreamMetrics) RegisterMetrics(reg prometheus.Registerer) error {
 		m.Signal,
 		m.Power,
 	}
-
-	for _, c := range cs {
-		err := reg.Register(c)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 func (m *downstreamMetrics) RecordOne(info *hnap.DownstreamInfo) {
@@ -464,22 +493,14 @@ func NewUpstreamMetrics() *upstreamMetrics {
 	}
 }
 
-func (m *upstreamMetrics) RegisterMetrics(reg prometheus.Registerer) error {
-	cs := []prometheus.Collector{
+// vecs lists the upstream channel gauges.
+func (m *upstreamMetrics) vecs() []*prometheus.GaugeVec {
+	return []*prometheus.GaugeVec{
 		m.Locked,
 		m.Frequency,
 		m.SymbolRate,
 		m.Power,
 	}
-
-	for _, c := range cs {
-		err := reg.Register(c)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 func (m *upstreamMetrics) RecordOne(info *hnap.UpstreamInfo) {
@@ -543,21 +564,13 @@ func NewDeviceMetrics() *deviceMetrics {
 	}
 }
 
-func (m *deviceMetrics) RegisterMetrics(reg prometheus.Registerer) error {
-	cs := []prometheus.Collector{
+// vecs lists the device gauges.
+func (m *deviceMetrics) vecs() []*prometheus.GaugeVec {
+	return []*prometheus.GaugeVec{
 		m.Device,
 		m.Connected,
 		m.Uptime,
 	}
-
-	for _, c := range cs {
-		err := reg.Register(c)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 func (m *deviceMetrics) RecordOne(info *gather.Collection) {

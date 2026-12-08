@@ -3,7 +3,89 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
+	"github.com/thomasbarton/prometheus-moto-exporter/pkg/gather"
+	"github.com/thomasbarton/prometheus-moto-exporter/pkg/hnap"
 )
+
+// testServer is a Server registered with its own registry, with no gatherer.
+func testServer(t *testing.T) (*Server, *prometheus.Registry) {
+	t.Helper()
+	s := newServer(nil)
+	reg := prometheus.NewPedanticRegistry()
+	if err := s.RegisterMetrics(reg); err != nil {
+		t.Fatal(err)
+	}
+	return s, reg
+}
+
+func TestRecordReplacesSeries(t *testing.T) {
+	s, reg := testServer(t)
+
+	// Channel 8's modulation changes between two collections, as it does
+	// when the modem goes from Unknown to QAM256.
+	s.record(&gather.Collection{Downstream: []hnap.DownstreamInfo{
+		{ID: 8, ChannelID: 11, Modulation: "Unknown", LockStatus: "Locked"},
+	}})
+	s.record(&gather.Collection{Downstream: []hnap.DownstreamInfo{
+		{ID: 8, ChannelID: 11, Modulation: "QAM256", LockStatus: "Locked", Signal: 38.8},
+	}})
+
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mf := range mfs {
+		if mf.GetName() != "moto_downstream_channel_signal_noise_ratio" {
+			continue
+		}
+		if n := len(mf.GetMetric()); n != 1 {
+			t.Fatalf("%d series after the modulation changed, want 1", n)
+		}
+		for _, l := range mf.GetMetric()[0].GetLabel() {
+			if l.GetName() == labelModulation && l.GetValue() != "QAM256" {
+				t.Fatalf("modulation %q, want QAM256", l.GetValue())
+			}
+		}
+		return
+	}
+	t.Fatal("no moto_downstream_channel_signal_noise_ratio")
+}
+
+func TestScrapeNeverSeesHalfRecorded(t *testing.T) {
+	s, reg := testServer(t)
+
+	c := &gather.Collection{}
+	for i := 1; i <= 4; i++ {
+		c.Downstream = append(c.Downstream, hnap.DownstreamInfo{ID: int64(i), ChannelID: int64(i), Modulation: "QAM256"})
+	}
+	s.record(c)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 500; i++ {
+			s.record(c)
+		}
+	}()
+	for {
+		n, err := testutil.GatherAndCount(reg, "moto_downstream_channel_locked")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n != 4 {
+			t.Fatalf("a scrape saw %d downstream channels, want 4", n)
+		}
+		select {
+		case <-done:
+			return
+		default:
+		}
+	}
+}
 
 func TestNextDelay(t *testing.T) {
 	const s = time.Second
