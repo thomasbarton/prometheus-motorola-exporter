@@ -68,6 +68,10 @@ func App() *cobra.Command {
 	cmd.PersistentFlags().BoolVar(&logDebug, "debug", false, "enable debug logging")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		// The flags parsed, so an error from here on is not a usage mistake:
+		// don't print the usage text after it.
+		cmd.SilenceUsage = true
+
 		logrus.SetLevel(logrus.InfoLevel)
 		if logDebug {
 			logrus.SetLevel(logrus.DebugLevel)
