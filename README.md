@@ -52,7 +52,7 @@ Flags:
       --bind string              http server bind address (default "127.0.0.1:9731")
       --debug[=true|false]       enable debug logging
       --endpoint string          modem HNAP endpoint (default "http://192.168.100.1/HNAP1/")
-      --event-log[=true|false]   request the modem's event log with every collection (it is not exported) (default true)
+      --event-log[=true|false]   request the modem's event log with every collection and log its new entries (default true)
   -h, --help[=true|false]        help for prometheus-moto-exporter
       --interval duration        how often to login and collect metrics from the modem (default 30s)
       --max-backoff duration     after failed collections, double the wait per failure in a row up to this; 0 retries every interval
@@ -79,7 +79,9 @@ answered, and `moto_collection_attempts_total{result}` (`success`,
 
 `--max-backoff 30m` doubles the wait after each failure in a row, up to 30
 minutes, instead of retrying every `--interval`. `--event-log=false` stops
-requesting the modem's event log, which is not exported.
+requesting the modem's event log. While it's on, each entry that wasn't
+there at the last collection is logged as `modem event`, so every entry
+at the first collection after a start.
 `moto_collection_interval_seconds` and `moto_collection_max_backoff_seconds`
 export the two settings, the second as 0 when backoff is off.
 `moto_collection_next_timestamp_seconds` is when the next collection starts,

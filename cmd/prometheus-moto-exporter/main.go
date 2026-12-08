@@ -55,7 +55,7 @@ func App() *cobra.Command {
 	cmd.Flags().StringVar(&bindAddr, "bind", "127.0.0.1:9731", "http server bind address")
 	cmd.Flags().DurationVar(&interval, "interval", time.Second*30, "how often to login and collect metrics from the modem")
 	cmd.Flags().DurationVar(&maxBackoff, "max-backoff", 0, "after failed collections, double the wait per failure in a row up to this; 0 retries every interval")
-	cmd.Flags().BoolVar(&eventLog, "event-log", true, "request the modem's event log with every collection (it is not exported)")
+	cmd.Flags().BoolVar(&eventLog, "event-log", true, "request the modem's event log with every collection and log its new entries")
 
 	cmd.PersistentFlags().StringVar(&endpoint, "endpoint", "http://192.168.100.1/HNAP1/", "modem HNAP endpoint")
 	cmd.PersistentFlags().StringVar(&username, "username", "admin", "modem HNAP username")

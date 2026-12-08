@@ -34,9 +34,10 @@ type Gatherer struct {
 	privateKey []byte
 	client     *http.Client
 
-	// EventLog adds GetMotoStatusLog to every collection. Nothing reads its
-	// response; it is there because it always was.
+	// EventLog adds GetMotoStatusLog to every collection, and logs the
+	// entries that are new since the last one.
 	EventLog bool
+	events   map[string]bool
 }
 
 func New(endpoint *url.URL, username, password string) (*Gatherer, error) {
@@ -289,6 +290,9 @@ func (g *Gatherer) Gather() (*Collection, error) {
 
 	for k, v := range response.HNAP {
 		logrus.WithField("name", k).Tracef("%s", v)
+	}
+	if g.EventLog {
+		g.logNewEvents(&response)
 	}
 
 	var (
