@@ -11,9 +11,15 @@ The exporter can build with the common `go get`, `go build`, or `go install` usa
 To explicitly pull and build from its GitHub repository:
 
 ``` bash
-git clone https://github.com/thomasbarton/prometheus-moto-exporter
-cd prometheus-moto-exporter
+git clone https://github.com/thomasbarton/prometheus-motorola-exporter
+cd prometheus-motorola-exporter
 go build ./cmd/prometheus-moto-exporter
+```
+
+Or install it straight from the module:
+
+``` bash
+go install github.com/thomasbarton/prometheus-motorola-exporter/cmd/prometheus-moto-exporter@latest
 ```
 
 Then either call the tool at its path or put it in your `$PATH`.

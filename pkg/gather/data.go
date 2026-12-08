@@ -3,7 +3,7 @@ package gather
 import (
 	"time"
 
-	"github.com/thomasbarton/prometheus-moto-exporter/pkg/hnap"
+	"github.com/thomasbarton/prometheus-motorola-exporter/pkg/hnap"
 )
 
 type Collection struct {

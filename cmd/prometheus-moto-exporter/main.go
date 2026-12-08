@@ -12,7 +12,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/thomasbarton/prometheus-moto-exporter/pkg/gather"
+	"github.com/thomasbarton/prometheus-motorola-exporter/pkg/gather"
 )
 
 // The Dockerfile sets version.Version to the image tag (the commit's first

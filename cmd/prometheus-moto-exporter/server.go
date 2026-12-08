@@ -15,8 +15,8 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/thomasbarton/prometheus-moto-exporter/pkg/gather"
-	"github.com/thomasbarton/prometheus-moto-exporter/pkg/hnap"
+	"github.com/thomasbarton/prometheus-motorola-exporter/pkg/gather"
+	"github.com/thomasbarton/prometheus-motorola-exporter/pkg/hnap"
 )
 
 const (

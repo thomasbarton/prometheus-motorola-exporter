@@ -10,8 +10,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
-	"github.com/thomasbarton/prometheus-moto-exporter/pkg/gather"
-	"github.com/thomasbarton/prometheus-moto-exporter/pkg/hnap"
+	"github.com/thomasbarton/prometheus-motorola-exporter/pkg/gather"
+	"github.com/thomasbarton/prometheus-motorola-exporter/pkg/hnap"
 )
 
 // testServer is a Server registered with its own registry, with no gatherer.

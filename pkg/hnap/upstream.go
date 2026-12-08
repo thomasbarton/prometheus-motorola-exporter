@@ -5,7 +5,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 
-	"github.com/thomasbarton/prometheus-moto-exporter/pkg/plustable"
+	"github.com/thomasbarton/prometheus-motorola-exporter/pkg/plustable"
 )
 
 type UpstreamInfo struct {

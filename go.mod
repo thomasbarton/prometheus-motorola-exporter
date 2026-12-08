@@ -1,4 +1,4 @@
-module github.com/thomasbarton/prometheus-moto-exporter
+module github.com/thomasbarton/prometheus-motorola-exporter
 
 go 1.26.0
 
