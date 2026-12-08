@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,5 +109,23 @@ func TestNextDelay(t *testing.T) {
 		if got := nextDelay(c.interval, c.maxBackoff, c.failures); got != c.want {
 			t.Errorf("nextDelay(%v, %v, %d) = %v, want %v", c.interval, c.maxBackoff, c.failures, got, c.want)
 		}
+	}
+}
+
+func TestRunReportsAPortInUse(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+
+	s, _ := testServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// No gatherer: Run must return before it starts collecting.
+	err = s.Run(ctx, taken.Addr().String(), time.Hour, 0)
+	if err == nil || !strings.Contains(err.Error(), "unable to listen") {
+		t.Fatalf("want an error about listening, got %v", err)
 	}
 }

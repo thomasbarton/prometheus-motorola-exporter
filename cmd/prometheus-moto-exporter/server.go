@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -204,14 +205,18 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 		Handler: mux,
 	}
 
+	// Listen before collecting, so a port that's taken stops the exporter
+	// instead of leaving it collecting with nothing serving /metrics.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("unable to listen on %s: %w", addr, err)
+	}
+
 	log.Infof("starting server on %s", addr)
 
-	var serverErr error
+	serveErr := make(chan error, 1)
 	go func() {
-		serverErr := srv.ListenAndServe()
-		if serverErr != nil && serverErr != http.ErrServerClosed {
-			log.WithError(serverErr).Error("server returned an error")
-		}
+		serveErr <- srv.Serve(ln)
 	}()
 
 	collectCtx, cancel := context.WithCancel(ctx)
@@ -260,11 +265,15 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 		}
 	})
 
-	go func() {
-		<-groupCtx.Done()
-	}()
-
-	<-ctx.Done()
+	// Serve returns before Shutdown only on an error; stop collecting then.
+	var runErr error
+	select {
+	case <-ctx.Done():
+	case err := <-serveErr:
+		log.WithError(err).Error("server returned an error")
+		runErr = fmt.Errorf("serving /metrics: %w", err)
+	}
+	cancel()
 	<-groupCtx.Done()
 
 	const shutdownTimeout = time.Second * 5
@@ -279,11 +288,7 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 
 	log.Info("server shutdown")
 
-	if serverErr != nil && serverErr != http.ErrServerClosed {
-		return serverErr
-	}
-
-	return serverErr
+	return runErr
 }
 
 // metaMetrics are internal metrics having to do with the server and collection
