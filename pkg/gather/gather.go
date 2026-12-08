@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -118,10 +117,18 @@ func (g *Gatherer) Login() error {
 	req.Header.Add("Accept", "application/json")
 
 	log.Debug("requesting challenge")
-	resp, err := g.client.Do(req)
+	challengeResp, err := g.client.Do(req)
 	if err != nil {
 		logrus.WithError(err).Error("unable to request challenge")
 		return err
+	}
+	// Close the body when Login returns. Until a body is closed or read to
+	// EOF, net/http keeps its connection open. The JSON decoder below stops
+	// at the end of the JSON value and does not always read to EOF, so this
+	// connection stayed open once per login.
+	defer challengeResp.Body.Close()
+	if challengeResp.StatusCode != http.StatusOK {
+		return fmt.Errorf("challenge request returned HTTP %d", challengeResp.StatusCode)
 	}
 	log.Debug("accepting challenge")
 
@@ -134,7 +141,7 @@ func (g *Gatherer) Login() error {
 		}
 	}{}
 
-	err = json.NewDecoder(resp.Body).Decode(&hnapResponse)
+	err = json.NewDecoder(challengeResp.Body).Decode(&hnapResponse)
 	if err != nil {
 		return err
 	}
@@ -189,21 +196,21 @@ func (g *Gatherer) Login() error {
 	req.AddCookie(pkCookie)
 
 	log.Debug("submitting response")
-	resp, err = g.client.Do(req)
+	loginResp, err := g.client.Do(req)
 	if err != nil {
 		log.WithError(err).Error("unable to login")
 		return err
 	}
-	resp.Body.Close()
+	loginResp.Body.Close()
 
 	log.WithFields(logrus.Fields{
 		"action":      loginURI,
 		"action.call": "login",
-		"status":      resp.StatusCode,
+		"status":      loginResp.StatusCode,
 	}).Debug("response sent")
 
-	if resp.StatusCode != http.StatusOK {
-		return errors.New("challenge response rejected")
+	if loginResp.StatusCode != http.StatusOK {
+		return fmt.Errorf("challenge response rejected: HTTP %d", loginResp.StatusCode)
 	}
 
 	// Update client to use our new session
@@ -260,6 +267,9 @@ func (g *Gatherer) Gather() (*Collection, error) {
 	unlock()
 
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s returned HTTP %d", actionName, resp.StatusCode)
+	}
 
 	var response hnap.GetMultipleHNAPsResponse
 
