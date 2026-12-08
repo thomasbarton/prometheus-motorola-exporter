@@ -85,11 +85,13 @@ func (info *DownstreamInfo) Parse(row []string) error {
 	if err != nil {
 		return errors.Wrap(err, "parse corrected counter")
 	}
+	info.Corrected = unwrapUint32(info.Corrected)
 
 	info.Uncorrected, err = parseInt64(row[uncorrectedField])
 	if err != nil {
 		return errors.Wrap(err, "parse uncorrected counter")
 	}
+	info.Uncorrected = unwrapUint32(info.Uncorrected)
 
 	return nil
 }

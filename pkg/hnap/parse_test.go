@@ -33,7 +33,13 @@ func TestDownstreamChannelResponse_PaddedCells(t *testing.T) {
 	assert.Equal(t, int64(0), padded.Uncorrected)
 
 	// Trimming must leave spaces inside a cell alone.
-	assert.Equal(t, "OFDM PLC", resp.Channels[2].Modulation)
+	plc := resp.Channels[2]
+	assert.Equal(t, "OFDM PLC", plc.Modulation)
+
+	// The modem prints its 32-bit counters as signed: -1773898168 is
+	// 2521069128 corrected.
+	assert.Equal(t, int64(2521069128), plc.Corrected)
+	assert.Equal(t, int64(1086340), plc.Uncorrected)
 }
 
 func TestUpstreamChannelResponse_PaddedCells(t *testing.T) {
