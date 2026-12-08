@@ -58,8 +58,6 @@ func NewCheckCommand() *cobra.Command {
 			return fmt.Errorf("unable to get metrics from endpoint: %w", err)
 		}
 
-		// Gather metrics and dump to console.
-
 		mfs, err := reg.Gather()
 		if err != nil {
 			return err

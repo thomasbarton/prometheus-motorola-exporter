@@ -45,10 +45,8 @@ type MotoStatusStartupSequenceResponse struct {
 	SecurityComment string   `json:"MotoConnSecurityComment"`
 }
 
-// DownstreamFrequencyHZ gets the frequency in Hz from the response - parsing it
-// as needed.
+// DownstreamFrequencyHZ parses a frequency like "663000000 Hz"; 0 if it can't.
 func (m *MotoStatusStartupSequenceResponse) DownstreamFrequencyHZ() float64 {
-	// turn 948489389 Hz into an f64, ie: 948489389.0
 	fs := strings.Fields(m.DownstreamFrequency)
 	if len(fs) < 1 {
 		return 0

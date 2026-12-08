@@ -20,6 +20,6 @@ type Collection struct {
 	BootFile        string
 	CustomerVersion string
 
-	// Uptime is the modem's own uptime; zero when it could not be parsed.
+	// Uptime is zero when the modem's uptime could not be parsed.
 	Uptime time.Duration
 }

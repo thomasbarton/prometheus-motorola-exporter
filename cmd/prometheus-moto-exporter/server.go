@@ -47,8 +47,7 @@ type Server struct {
 
 	meta *metaMetrics
 
-	// mu guards the channel and device gauges while record replaces them or
-	// clear removes them.
+	// mu guards the channel and device gauges.
 	mu sync.RWMutex
 
 	registry serverRegistry
@@ -68,12 +67,6 @@ func newServer(gatherer *gather.Gatherer) *Server {
 func NewServer(gatherer *gather.Gatherer) (*Server, error) {
 	s := newServer(gatherer)
 
-	// Add the metrics to the default registerer, user can change this later if
-	// they're using another.
-
-	// NOTE: this will cause the default registry to contain the metric even if
-	// the user does change it. The usage here doesn't bump into any issue with
-	// this.
 	reg, ok := prometheus.DefaultRegisterer.(serverRegistry)
 	if !ok {
 		return nil, errors.New("unable to use default registry")
@@ -86,8 +79,6 @@ func NewServer(gatherer *gather.Gatherer) (*Server, error) {
 	return s, nil
 }
 
-// RegisterMetrics adds the Servers managed metrics to the provided registry and
-// updates itself to track this registry.
 func (s *Server) RegisterMetrics(reg serverRegistry) error {
 	s.registry = reg
 
@@ -95,7 +86,6 @@ func (s *Server) RegisterMetrics(reg serverRegistry) error {
 	if err != nil {
 		return err
 	}
-	// moto_exporter_build_info{version,revision,...} 1: which build is running.
 	err = reg.Register(versioncollector.NewCollector("moto_exporter"))
 	if err != nil {
 		return err
@@ -103,8 +93,8 @@ func (s *Server) RegisterMetrics(reg serverRegistry) error {
 	return reg.Register(&guardedCollector{mu: &s.mu, vecs: s.seriesVecs()})
 }
 
-// seriesVecs are the channel and device gauges, which record replaces on
-// every successful collection and clear removes after a failed one.
+// seriesVecs are the gauges holding the modem's data, as opposed to the
+// meta metrics about collecting it.
 func (s *Server) seriesVecs() []*prometheus.GaugeVec {
 	var vecs []*prometheus.GaugeVec
 	vecs = append(vecs, s.downstream.vecs()...)
@@ -191,15 +181,15 @@ func (s *Server) clear() {
 	s.resetSeries()
 }
 
-// resetSeries removes every channel and device series. Hold mu to call it.
+// resetSeries must be called with mu held.
 func (s *Server) resetSeries() {
 	for _, v := range s.seriesVecs() {
 		v.Reset()
 	}
 }
 
-// setSchedule exports the collection settings. A maxBackoff at or below
-// interval is exported as 0, since nextDelay ignores it.
+// setSchedule exports a maxBackoff at or below interval as 0, because
+// nextDelay ignores it: 0 always means backoff is off.
 func (m *metaMetrics) setSchedule(interval, maxBackoff time.Duration) {
 	m.Interval.Set(interval.Seconds())
 	if maxBackoff <= interval {
@@ -208,9 +198,7 @@ func (m *metaMetrics) setSchedule(interval, maxBackoff time.Duration) {
 	m.MaxBackoff.Set(maxBackoff.Seconds())
 }
 
-// nextDelay is how long after the start of one collection the next starts.
-// Each failure in a row doubles it, up to maxBackoff. A maxBackoff at or
-// below interval turns this off.
+// nextDelay counts from the start of the last collection, not its end.
 func nextDelay(interval, maxBackoff time.Duration, failures int) time.Duration {
 	if failures == 0 || maxBackoff <= interval {
 		return interval
@@ -271,8 +259,6 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 			return true
 		}
 
-		// Collections start interval apart, or straight after one another
-		// when one takes longer than that, as the ticker this replaces did.
 		failures := 0
 		timer := time.NewTimer(0)
 		defer timer.Stop()
@@ -331,21 +317,12 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 	return runErr
 }
 
-// metaMetrics are internal metrics having to do with the server and collection
-// process, ie: not the collected data.
 type metaMetrics struct {
 	CollectionTime prometheus.Histogram
-	// Attempts counts collections by result. Unlike the device and channel
-	// gauges, which a failure clears, these and LastSuccess stay, so they say
-	// how collections are going while the modem doesn't answer.
-	Attempts    *prometheus.CounterVec
-	LastSuccess prometheus.Gauge
-	// Interval and MaxBackoff are the --interval and --max-backoff settings,
-	// so a dashboard can say how often the exporter contacts the modem.
-	Interval   prometheus.Gauge
-	MaxBackoff prometheus.Gauge
-	// NextCollection is when the next collection starts: interval after the
-	// last one started, or later during backoff.
+	Attempts       *prometheus.CounterVec
+	LastSuccess    prometheus.Gauge
+	Interval       prometheus.Gauge
+	MaxBackoff     prometheus.Gauge
 	NextCollection prometheus.Gauge
 }
 
@@ -355,8 +332,6 @@ const (
 	resultGatherFailed = "gather_failed"
 )
 
-// NewMetaMetrics prepares a set of metrics for tracking internal server and
-// collection process metrics.
 func NewMetaMetrics() *metaMetrics {
 	m := &metaMetrics{
 		CollectionTime: prometheus.NewHistogram(prometheus.HistogramOpts{
@@ -404,7 +379,6 @@ func NewMetaMetrics() *metaMetrics {
 	return m
 }
 
-// RegisterMetrics adds metrics to the provided registry.
 func (m *metaMetrics) RegisterMetrics(reg prometheus.Registerer) error {
 	cs := []prometheus.Collector{
 		m.CollectionTime,
@@ -425,7 +399,6 @@ func (m *metaMetrics) RegisterMetrics(reg prometheus.Registerer) error {
 	return nil
 }
 
-// downstreamMetrics are the metrics maintained for Downstream Channels.
 type downstreamMetrics struct {
 	// 0 or 1
 	Locked    *prometheus.GaugeVec
@@ -487,7 +460,6 @@ func NewDownstreamMetrics() *downstreamMetrics {
 	}
 }
 
-// vecs lists the downstream channel gauges.
 func (m *downstreamMetrics) vecs() []*prometheus.GaugeVec {
 	return []*prometheus.GaugeVec{
 		m.Locked,
@@ -527,7 +499,6 @@ type upstreamMetrics struct {
 	Power      *prometheus.GaugeVec
 }
 
-// NewUpstreamMetrics prepares the metrics for upstream channels.
 func NewUpstreamMetrics() *upstreamMetrics {
 	const subsystem = "upstream_channel"
 
@@ -565,7 +536,6 @@ func NewUpstreamMetrics() *upstreamMetrics {
 	}
 }
 
-// vecs lists the upstream channel gauges.
 func (m *upstreamMetrics) vecs() []*prometheus.GaugeVec {
 	return []*prometheus.GaugeVec{
 		m.Locked,
@@ -599,7 +569,6 @@ type deviceMetrics struct {
 	Uptime    *prometheus.GaugeVec
 }
 
-// NewDeviceMetrics prepares the metrics for the modem itself.
 func NewDeviceMetrics() *deviceMetrics {
 	const subsystem = "device"
 
@@ -636,7 +605,6 @@ func NewDeviceMetrics() *deviceMetrics {
 	}
 }
 
-// vecs lists the device gauges.
 func (m *deviceMetrics) vecs() []*prometheus.GaugeVec {
 	return []*prometheus.GaugeVec{
 		m.Device,

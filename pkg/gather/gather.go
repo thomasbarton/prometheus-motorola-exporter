@@ -100,11 +100,8 @@ func (g *Gatherer) Login() error {
 	g.privateKey = nil
 	g.mu.Unlock()
 
-	// 1. Request challenge, uid, and public key from endpoint. We have to use a
-	// valid username to be given a login challenge.
-
+	// The modem only sends a challenge for a valid username.
 	challenge := map[string]interface{}{
-		// Wrap the message in the HNAP action name.
 		"Login": map[string]string{
 			"Action":   "request",
 			"Username": g.username,
@@ -129,10 +126,8 @@ func (g *Gatherer) Login() error {
 		logrus.WithError(err).Error("unable to request challenge")
 		return err
 	}
-	// Close the body when Login returns. Until a body is closed or read to
-	// EOF, net/http keeps its connection open. The JSON decoder below stops
-	// at the end of the JSON value and does not always read to EOF, so this
-	// connection stayed open once per login.
+	// net/http keeps a connection open until its body is read to EOF or
+	// closed, and the JSON decoder below can stop before EOF.
 	defer challengeResp.Body.Close()
 	if challengeResp.StatusCode != http.StatusOK {
 		return fmt.Errorf("challenge request returned HTTP %d", challengeResp.StatusCode)
@@ -161,9 +156,6 @@ func (g *Gatherer) Login() error {
 		"uid":       hnapResponse.LoginResponse.Cookie,
 	}).Trace("computing response")
 
-	// 2. Compute challenge response by making its "private key". We'll use it
-	// to submit a login challenge response to complete the login-flow.
-
 	privateKey, err := digest(hnapResponse.LoginResponse.Challenge, []byte(hnapResponse.LoginResponse.PublicKey+g.password))
 	if err != nil {
 		return err
@@ -182,8 +174,6 @@ func (g *Gatherer) Login() error {
 		Name:  "PrivateKey",
 		Value: string(privateKey),
 	}
-
-	// 3. Submit response to challenge to complete the login.
 
 	login := map[string]interface{}{
 		"Login": map[string]string{
@@ -232,8 +222,8 @@ func (g *Gatherer) Login() error {
 		return fmt.Errorf("challenge response rejected: HTTP %d", loginResp.StatusCode)
 	}
 	// The modem can answer 200 with a LoginResult of FAILED, and the data
-	// request would then fail in a way that doesn't say why. Only an explicit
-	// result other than OK fails here: a missing one is let through, as before.
+	// request would then fail in a way that doesn't say why. A missing
+	// LoginResult is let through, in case some firmware leaves it out.
 	switch {
 	case decodeErr != nil || result == "":
 		log.WithError(decodeErr).Debug("no LoginResult in the login response")
@@ -241,13 +231,9 @@ func (g *Gatherer) Login() error {
 		return fmt.Errorf("login rejected: LoginResult %q", result)
 	}
 
-	// Update client to use our new session
-
 	log.Trace("updating gatherer HTTP client")
-	// Acquire lock to modify the underlying client data.
 	g.mu.Lock()
 	{
-		// Record the Private Key that's for this login.
 		g.privateKey = privateKey
 		g.client.Jar.SetCookies(g.endpoint, []*http.Cookie{uidCookie, pkCookie})
 	}
@@ -310,7 +296,6 @@ func (g *Gatherer) Gather() (*Collection, error) {
 	}
 
 	for k, v := range response.HNAP {
-		// Raw JSON string
 		logrus.WithField("name", k).Tracef("%s", v)
 	}
 
@@ -392,20 +377,17 @@ func (g *Gatherer) requestWithKey(actionName, actionURI string, data io.Reader, 
 	return req, nil
 }
 
-// Single use Unlock()er.
 func unlockGuarded(lock sync.Locker) func() {
 	var singleUse sync.Once
 	return func() { singleUse.Do(lock.Unlock) }
 }
 
-// digestAuth prepares an authentication digest for calling a given SOAPAction.
 func digestAuth(actionURI string, key []byte) ([]byte, int64, error) {
 	ts := time.Now().Unix()
 	data, err := digest(fmt.Sprintf(`%d"%s"`, ts, actionURI), key)
 	return data, ts, err
 }
 
-// digest prepares an authentication digest for use with HNAP.
 func digest(msg string, key []byte) ([]byte, error) {
 	mac := hmac.New(md5.New, key)
 	_, err := fmt.Fprint(mac, msg)

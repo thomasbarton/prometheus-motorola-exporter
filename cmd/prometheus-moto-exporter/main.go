@@ -53,10 +53,6 @@ func App() *cobra.Command {
 	cmd.AddCommand(NewCheckCommand())
 
 	cmd.Flags().StringVar(&bindAddr, "bind", "127.0.0.1:9731", "http server bind address")
-	// NOTE: every tick performs a fresh HNAP login against the modem. Some
-	// devices (eg: MB8600/MB8611) have been observed locking out logins after
-	// too many attempts in a short window - keep this conservative (tens of
-	// minutes) rather than the historical hardcoded 30s default.
 	cmd.Flags().DurationVar(&interval, "interval", time.Second*30, "how often to login and collect metrics from the modem")
 	cmd.Flags().DurationVar(&maxBackoff, "max-backoff", 0, "after failed collections, double the wait per failure in a row up to this; 0 retries every interval")
 	cmd.Flags().BoolVar(&eventLog, "event-log", true, "request the modem's event log with every collection (it is not exported)")
