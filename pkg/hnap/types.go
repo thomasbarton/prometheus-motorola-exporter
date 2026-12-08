@@ -35,8 +35,8 @@ type MotoStatusStartupSequenceResponse struct {
 	ConnectivityStatus  OKStatus `json:"MotoConnConnectivityStatus"`
 	ConnectivityComment string   `json:"MotoConnConnectivityComment"`
 
-	BootStatus  OKStatus `json:"MotoBootStatus"`
-	BootComment string   `json:"MotoBootComment"`
+	BootStatus  OKStatus `json:"MotoConnBootStatus"`
+	BootComment string   `json:"MotoConnBootComment"`
 
 	ConfigurationFileStatus OKStatus `json:"MotoConnConfigurationFileStatus"`
 	ConfigurationFileName   string   `json:"MotoConnConfigurationFileComment"`

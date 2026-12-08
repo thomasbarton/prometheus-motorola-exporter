@@ -435,7 +435,6 @@ func (m *downstreamMetrics) vecs() []*prometheus.GaugeVec {
 }
 
 func (m *downstreamMetrics) RecordOne(info *hnap.DownstreamInfo) {
-	// TODO: insert metrics from info
 	labels := prometheus.Labels{
 		labelChannel:    fmt.Sprintf("%d", info.ID),
 		labelChannelID:  fmt.Sprintf("%d", info.ChannelID),
@@ -463,7 +462,7 @@ type upstreamMetrics struct {
 	Power      *prometheus.GaugeVec
 }
 
-// upstreamMetrics are the metrics maintained for Downstream Channels.
+// NewUpstreamMetrics prepares the metrics for upstream channels.
 func NewUpstreamMetrics() *upstreamMetrics {
 	const subsystem = "upstream_channel"
 
@@ -484,7 +483,7 @@ func NewUpstreamMetrics() *upstreamMetrics {
 			Namespace: namespace,
 			Subsystem: subsystem,
 			Name:      "frequency",
-			Help:      "channel freqency in Hz",
+			Help:      "channel frequency in Hz",
 		}, labels),
 		SymbolRate: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Namespace: namespace,
@@ -535,7 +534,7 @@ type deviceMetrics struct {
 	Uptime    *prometheus.GaugeVec
 }
 
-// deviceMetrics are the metrics maintained for Downstream Channels.
+// NewDeviceMetrics prepares the metrics for the modem itself.
 func NewDeviceMetrics() *deviceMetrics {
 	const subsystem = "device"
 
@@ -544,7 +543,7 @@ func NewDeviceMetrics() *deviceMetrics {
 			Namespace: namespace,
 			Subsystem: subsystem,
 			Name:      "hardware_info",
-			Help:      "channel locked status",
+			Help:      "the modem's serial number and versions, as labels; always 1",
 		}, []string{
 			labelSerial,
 			labelSoftwareVersion,
@@ -557,7 +556,7 @@ func NewDeviceMetrics() *deviceMetrics {
 			Namespace: namespace,
 			Subsystem: subsystem,
 			Name:      "connected_status",
-			Help:      "channel locked status",
+			Help:      "1 if the modem reports itself online, else 0",
 		}, []string{
 			labelSerial,
 		}),

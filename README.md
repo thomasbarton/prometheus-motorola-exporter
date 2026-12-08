@@ -77,7 +77,7 @@ requesting the modem's event log, which is not exported.
 The metrics exported by the server will look a lot like this:
 
 ``` text
-# HELP moto_collection_seconds 
+# HELP moto_collection_seconds time taken to perform collection from device in seconds
 # TYPE moto_collection_seconds histogram
 moto_collection_seconds_bucket{le="1"} 0
 moto_collection_seconds_bucket{le="5"} 0
@@ -89,10 +89,10 @@ moto_collection_seconds_bucket{le="60"} 70
 moto_collection_seconds_bucket{le="+Inf"} 70
 moto_collection_seconds_sum 619.4129969439999
 moto_collection_seconds_count 70
-# HELP moto_device_connected_status channel locked status
+# HELP moto_device_connected_status 1 if the modem reports itself online, else 0
 # TYPE moto_device_connected_status gauge
 moto_device_connected_status{serial="4321-MB8600-1234"} 1
-# HELP moto_device_hardware_info channel locked status
+# HELP moto_device_hardware_info the modem's serial number and versions, as labels; always 1
 # TYPE moto_device_hardware_info gauge
 moto_device_hardware_info{boot_file="d11_m_mb8600_some_service.cm",customer_version="Prod_18.2_d31",hardware_version="V1.0",serial="4321-MB8600-1234",software_version="8600-18.2.17",spec_version="DOCSIS 3.1"} 1
 # HELP moto_downstream_channel_corrected_total corrected symbols
@@ -134,7 +134,7 @@ moto_downstream_channel_uncorrected_total{channel="10",channel_id="13",modulatio
 ...
 moto_downstream_channel_uncorrected_total{channel="8",channel_id="11",modulation="QAM256"} 8957
 moto_downstream_channel_uncorrected_total{channel="9",channel_id="12",modulation="QAM256"} 5313
-# HELP moto_upstream_channel_frequency channel freqency in Hz
+# HELP moto_upstream_channel_frequency channel frequency in Hz
 # TYPE moto_upstream_channel_frequency gauge
 moto_upstream_channel_frequency{channel="1",channel_id="1",modulation="SC-QAM"} 1.73e+07
 moto_upstream_channel_frequency{channel="2",channel_id="2",modulation="SC-QAM"} 2.37e+07
