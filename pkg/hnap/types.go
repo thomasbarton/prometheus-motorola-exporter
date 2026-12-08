@@ -1,9 +1,12 @@
 package hnap
 
 import (
+	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -78,4 +81,27 @@ type MotoStatusSoftwareResponse struct {
 type MotoStatusConnectionInfoResponse struct {
 	Uptime        string `json:"MotoConnSystemUpTime"`
 	NetworkAccess string `json:"MotoConnNetworkAccess"`
+}
+
+var uptimePattern = regexp.MustCompile(`^\s*(?:(\d+)\s*days?\s+)?(\d+)h:(\d+)m:(\d+)s\s*$`)
+
+// UptimeDuration parses the modem's uptime, eg: "4 days 08h:57m:40s".
+func (m *MotoStatusConnectionInfoResponse) UptimeDuration() (time.Duration, error) {
+	match := uptimePattern.FindStringSubmatch(m.Uptime)
+	if match == nil {
+		return 0, fmt.Errorf("unrecognized uptime %q", m.Uptime)
+	}
+	var parts [4]int64
+	for i, s := range match[1:] {
+		if s == "" {
+			continue
+		}
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return 0, err
+		}
+		parts[i] = n
+	}
+	days, hours, minutes, seconds := parts[0], parts[1], parts[2], parts[3]
+	return time.Duration(((days*24+hours)*60+minutes)*60+seconds) * time.Second, nil
 }

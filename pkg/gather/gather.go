@@ -314,6 +314,11 @@ func (g *Gatherer) Gather() (*Collection, error) {
 		}
 	}
 
+	uptime, err := connectionInfo.UptimeDuration()
+	if err != nil {
+		log.WithError(err).Debug("modem uptime not recorded")
+	}
+
 	return &Collection{
 		Upstream:   upstream.Channels,
 		Downstream: downstream.Channels,
@@ -327,6 +332,8 @@ func (g *Gatherer) Gather() (*Collection, error) {
 
 		CustomerVersion: software.CustomerVersion,
 		BootFile:        startup.ConfigurationFileName,
+
+		Uptime: uptime,
 	}, nil
 }
 

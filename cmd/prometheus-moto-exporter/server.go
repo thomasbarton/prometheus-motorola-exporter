@@ -111,10 +111,12 @@ func (s *Server) Collect() error {
 
 	err := s.gatherer.Login()
 	if err != nil {
+		s.meta.Attempts.WithLabelValues(resultLoginFailed).Inc()
 		return err
 	}
 	collect, err := s.gatherer.Gather()
 	if err != nil {
+		s.meta.Attempts.WithLabelValues(resultGatherFailed).Inc()
 		return err
 	}
 
@@ -127,6 +129,9 @@ func (s *Server) Collect() error {
 	}
 
 	s.device.RecordOne(collect)
+
+	s.meta.Attempts.WithLabelValues(resultSuccess).Inc()
+	s.meta.LastSuccess.SetToCurrentTime()
 
 	return nil
 }
@@ -217,12 +222,23 @@ func (s *Server) Run(ctx context.Context, addr string, interval time.Duration) e
 // process, ie: not the collected data.
 type metaMetrics struct {
 	CollectionTime prometheus.Histogram
+	// Attempts counts collections by result. The device and channel gauges
+	// keep their last values after a failure, so these and LastSuccess are
+	// what say whether the values are current.
+	Attempts    *prometheus.CounterVec
+	LastSuccess prometheus.Gauge
 }
+
+const (
+	resultSuccess      = "success"
+	resultLoginFailed  = "login_failed"
+	resultGatherFailed = "gather_failed"
+)
 
 // NewMetaMetrics prepares a set of metrics for tracking internal server and
 // collection process metrics.
 func NewMetaMetrics() *metaMetrics {
-	return &metaMetrics{
+	m := &metaMetrics{
 		CollectionTime: prometheus.NewHistogram(prometheus.HistogramOpts{
 			Namespace: namespace,
 			Subsystem: "collection",
@@ -230,13 +246,32 @@ func NewMetaMetrics() *metaMetrics {
 			Buckets:   []float64{1, 5, 10, 15, 30, 45, 60},
 			Help:      "time taken to perform collection from device in seconds",
 		}),
+		Attempts: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "collection",
+			Name:      "attempts_total",
+			Help:      "collections from the device by result: success, login_failed or gather_failed",
+		}, []string{"result"}),
+		LastSuccess: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "collection",
+			Name:      "last_success_timestamp_seconds",
+			Help:      "unix time of the last successful collection; 0 if none since the exporter started",
+		}),
 	}
+	// Start every result at 0 so increase() sees the first one.
+	for _, result := range []string{resultSuccess, resultLoginFailed, resultGatherFailed} {
+		m.Attempts.WithLabelValues(result)
+	}
+	return m
 }
 
 // RegisterMetrics adds metrics to the provided registry.
 func (m *metaMetrics) RegisterMetrics(reg prometheus.Registerer) error {
 	cs := []prometheus.Collector{
 		m.CollectionTime,
+		m.Attempts,
+		m.LastSuccess,
 	}
 
 	for _, c := range cs {
@@ -437,6 +472,7 @@ func (m *upstreamMetrics) RecordOne(info *hnap.UpstreamInfo) {
 type deviceMetrics struct {
 	Device    *prometheus.GaugeVec
 	Connected *prometheus.GaugeVec
+	Uptime    *prometheus.GaugeVec
 }
 
 // deviceMetrics are the metrics maintained for Downstream Channels.
@@ -465,6 +501,14 @@ func NewDeviceMetrics() *deviceMetrics {
 		}, []string{
 			labelSerial,
 		}),
+		Uptime: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: subsystem,
+			Name:      "uptime_seconds",
+			Help:      "the modem's uptime as it reports it; a drop is a modem reboot",
+		}, []string{
+			labelSerial,
+		}),
 	}
 }
 
@@ -472,6 +516,7 @@ func (m *deviceMetrics) RegisterMetrics(reg prometheus.Registerer) error {
 	cs := []prometheus.Collector{
 		m.Device,
 		m.Connected,
+		m.Uptime,
 	}
 
 	for _, c := range cs {
@@ -501,4 +546,10 @@ func (m *deviceMetrics) RecordOne(info *gather.Collection) {
 	m.Connected.With(prometheus.Labels{
 		labelSerial: info.SerialNumber,
 	}).Set(connected)
+
+	if info.Uptime > 0 {
+		m.Uptime.With(prometheus.Labels{
+			labelSerial: info.SerialNumber,
+		}).Set(info.Uptime.Seconds())
+	}
 }
