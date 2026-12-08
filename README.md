@@ -80,6 +80,8 @@ answered, and `moto_collection_attempts_total{result}` (`success`,
 `--max-backoff 30m` doubles the wait after each failure in a row, up to 30
 minutes, instead of retrying every `--interval`. `--event-log=false` stops
 requesting the modem's event log, which is not exported.
+`moto_collection_interval_seconds` and `moto_collection_max_backoff_seconds`
+export the two settings, the second as 0 when backoff is off.
 
 ## See it - `/metrics`
 

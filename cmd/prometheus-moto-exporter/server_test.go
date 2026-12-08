@@ -148,6 +148,26 @@ func TestNextDelay(t *testing.T) {
 	}
 }
 
+func TestSetSchedule(t *testing.T) {
+	const s = time.Second
+	for _, c := range []struct {
+		interval, maxBackoff         time.Duration
+		wantInterval, wantMaxBackoff float64
+	}{
+		{30 * s, 30 * 60 * s, 30, 1800},
+		{30 * s, 0, 30, 0},
+		{30 * s, 10 * s, 30, 0}, // at or below interval, nextDelay ignores it
+		{15 * 60 * s, 2 * 60 * 60 * s, 900, 7200},
+	} {
+		m := NewMetaMetrics()
+		m.setSchedule(c.interval, c.maxBackoff)
+		got := []float64{testutil.ToFloat64(m.Interval), testutil.ToFloat64(m.MaxBackoff)}
+		if got[0] != c.wantInterval || got[1] != c.wantMaxBackoff {
+			t.Errorf("setSchedule(%v, %v) exported %v, want [%v %v]", c.interval, c.maxBackoff, got, c.wantInterval, c.wantMaxBackoff)
+		}
+	}
+}
+
 func TestRunReportsAPortInUse(t *testing.T) {
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

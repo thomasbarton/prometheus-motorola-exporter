@@ -198,6 +198,16 @@ func (s *Server) resetSeries() {
 	}
 }
 
+// setSchedule exports the collection settings. A maxBackoff at or below
+// interval is exported as 0, since nextDelay ignores it.
+func (m *metaMetrics) setSchedule(interval, maxBackoff time.Duration) {
+	m.Interval.Set(interval.Seconds())
+	if maxBackoff <= interval {
+		maxBackoff = 0
+	}
+	m.MaxBackoff.Set(maxBackoff.Seconds())
+}
+
 // nextDelay is how long after the start of one collection the next starts.
 // Each failure in a row doubles it, up to maxBackoff. A maxBackoff at or
 // below interval turns this off.
@@ -237,6 +247,7 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 	}
 
 	log.Infof("starting server on %s", addr)
+	s.meta.setSchedule(interval, maxBackoff)
 
 	serveErr := make(chan error, 1)
 	go func() {
@@ -327,6 +338,10 @@ type metaMetrics struct {
 	// how collections are going while the modem doesn't answer.
 	Attempts    *prometheus.CounterVec
 	LastSuccess prometheus.Gauge
+	// Interval and MaxBackoff are the --interval and --max-backoff settings,
+	// so a dashboard can say how often the exporter contacts the modem.
+	Interval   prometheus.Gauge
+	MaxBackoff prometheus.Gauge
 }
 
 const (
@@ -358,6 +373,18 @@ func NewMetaMetrics() *metaMetrics {
 			Name:      "last_success_timestamp_seconds",
 			Help:      "unix time of the last successful collection; 0 if none since the exporter started",
 		}),
+		Interval: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "collection",
+			Name:      "interval_seconds",
+			Help:      "time between the starts of collections while they succeed (--interval)",
+		}),
+		MaxBackoff: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "collection",
+			Name:      "max_backoff_seconds",
+			Help:      "longest time between collections after failures in a row (--max-backoff); 0 when backoff is off",
+		}),
 	}
 	// Start every result at 0 so increase() sees the first one.
 	for _, result := range []string{resultSuccess, resultLoginFailed, resultGatherFailed} {
@@ -372,6 +399,8 @@ func (m *metaMetrics) RegisterMetrics(reg prometheus.Registerer) error {
 		m.CollectionTime,
 		m.Attempts,
 		m.LastSuccess,
+		m.Interval,
+		m.MaxBackoff,
 	}
 
 	for _, c := range cs {
