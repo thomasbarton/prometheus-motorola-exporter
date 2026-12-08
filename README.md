@@ -20,7 +20,8 @@ Then either call the tool at its path or put it in your `$PATH`.
 
 ## Using it
 
-Given an address for the device, which by default is `192.168.100.1`, a fully constructed "endpoint" URL looks like `https://192.168.100.1/HNAP1/`.
+Given an address for the device, which by default is `192.168.100.1`, a fully constructed "endpoint" URL looks like `http://192.168.100.1/HNAP1/`.
+Some modem firmware only serves HNAP over TLS; if yours does, pass `--endpoint https://192.168.100.1/HNAP1/` (the modem's self-signed certificate is accepted).
 This endpoint provides the [HNAP](https://en.wikipedia.org/wiki/Home_Network_Administration_Protocol) SOAP service on the device.
 The exporter uses this SOAP service to fetch metrics for each channel, up and downstreams, and other bits of metadata related to the operation of the device.
 Because this device is a dedicated _modem_, you may have your device behind a handy router with a firewall that's configured to block all LAN traffic to the device.
@@ -34,17 +35,26 @@ Exporter for Motorola modems equipped with HNAP
 
 Usage:
   prometheus-moto-exporter [flags]
+  prometheus-moto-exporter [command]
+
+Available Commands:
+  check       Run a check run against the configured endpoint
+  completion  Generate the autocompletion script for the specified shell
+  help        Help about any command
 
 Flags:
-      --bind string       http server bind address (default "127.0.0.1:9731")
-      --debug             enable debug logging
-      --endpoint string   modem HNAP endpoint (default "https://192.168.100.1/HNAP1/")
-  -h, --help              help for prometheus-moto-exporter
-      --password string   modem HNAP password (default "motorola")
-      --username string   modem HNAP username (default "admin")
-  -v, --version           version for prometheus-moto-exporter
-
+      --bind string         http server bind address (default "127.0.0.1:9731")
+      --debug               enable debug logging
+      --endpoint string     modem HNAP endpoint (default "http://192.168.100.1/HNAP1/")
+  -h, --help                help for prometheus-moto-exporter
+      --interval duration   how often to login and collect metrics from the modem (default 30s)
+      --password string     modem HNAP password (default "motorola")
+      --username string     modem HNAP username (default "admin")
 ```
+
+Every collection logs in to the modem again, and some modems (the MB8600 and MB8611 at least) lock the admin account after too many logins in a short window.
+Unless you need sub-minute data, set `--interval` to something like `15m`.
+Scraping `/metrics` doesn't trigger a login; it serves the values from the last collection.
 
 ## See it - `/metrics`
 
@@ -146,6 +156,20 @@ The command will print out a single pass of metrics collected to perform the che
 
 ``` bash
 prometheus-moto-exporter check --endpoint "$myModem/HNAP1/"
+```
+
+## Run it in Docker
+
+``` bash
+docker build -t moto-exporter .
+docker run -d -p 9731:9731 moto-exporter --password "$MODEM_PASSWORD" --interval 15m
+```
+
+The image's entrypoint already passes `--bind 0.0.0.0:9731`, and anything after the image name is appended as extra flags.
+To run `check` in a container, replace the entrypoint so `--bind` isn't passed to it:
+
+``` bash
+docker run --rm --entrypoint /go/bin/prometheus-moto-exporter moto-exporter check --password "$MODEM_PASSWORD"
 ```
 
 ## Deployment guides

@@ -10,4 +10,4 @@ FROM alpine:3.18
 COPY --from=builder /app/prometheus-moto-exporter /go/bin/prometheus-moto-exporter
 
 EXPOSE 9731
-CMD ["/go/bin/prometheus-moto-exporter", "--bind", "0.0.0.0:9731"]
+ENTRYPOINT ["/go/bin/prometheus-moto-exporter", "--bind", "0.0.0.0:9731"]

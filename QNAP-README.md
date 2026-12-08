@@ -44,7 +44,8 @@ services:
       - "9731:9731"
     command:
       - "--bind=0.0.0.0:9731"
-      - "--endpoint=https://192.168.100.1/HNAP1/"
+      # http:// is the default; use https:// if your modem's firmware only serves HNAP over TLS
+      - "--endpoint=http://192.168.100.1/HNAP1/"
       - "--username=admin"
       - "--password=YOUR_ADMIN_PASSWORD"
       - "--interval=15m"
