@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -143,13 +144,17 @@ func (g *Gatherer) Login() error {
 			Challenge string
 			PublicKey string
 			// Should be held onto by the shared session.
-			Cookie string
+			Cookie      string
+			LoginResult string
 		}
 	}{}
 
 	err = json.NewDecoder(challengeResp.Body).Decode(&hnapResponse)
 	if err != nil {
 		return err
+	}
+	if hnapResponse.LoginResponse.Challenge == "" || hnapResponse.LoginResponse.PublicKey == "" {
+		return fmt.Errorf("no login challenge in the response (LoginResult %q)", hnapResponse.LoginResponse.LoginResult)
 	}
 	log.WithFields(logrus.Fields{
 		"challenge": hnapResponse.LoginResponse.Challenge,
@@ -207,16 +212,33 @@ func (g *Gatherer) Login() error {
 		log.WithError(err).Error("unable to login")
 		return err
 	}
+	var loginResult struct {
+		LoginResponse struct {
+			LoginResult string
+		}
+	}
+	decodeErr := json.NewDecoder(io.LimitReader(loginResp.Body, 1<<16)).Decode(&loginResult)
 	loginResp.Body.Close()
+	result := loginResult.LoginResponse.LoginResult
 
 	log.WithFields(logrus.Fields{
 		"action":      loginURI,
 		"action.call": "login",
 		"status":      loginResp.StatusCode,
+		"result":      result,
 	}).Debug("response sent")
 
 	if loginResp.StatusCode != http.StatusOK {
 		return fmt.Errorf("challenge response rejected: HTTP %d", loginResp.StatusCode)
+	}
+	// The modem can answer 200 with a LoginResult of FAILED, and the data
+	// request would then fail in a way that doesn't say why. Only an explicit
+	// result other than OK fails here: a missing one is let through, as before.
+	switch {
+	case decodeErr != nil || result == "":
+		log.WithError(decodeErr).Debug("no LoginResult in the login response")
+	case !strings.EqualFold(result, "OK") && !strings.EqualFold(result, "success"):
+		return fmt.Errorf("login rejected: LoginResult %q", result)
 	}
 
 	// Update client to use our new session

@@ -99,3 +99,51 @@ func TestLoginReportsChallengeHTTPStatus(t *testing.T) {
 		t.Fatalf("want an error naming HTTP 503, got %v", err)
 	}
 }
+
+// scriptedModem answers the challenge request with challengeBody and the
+// login (the request carrying HNAP_AUTH) with loginBody, both HTTP 200.
+func scriptedModem(t *testing.T, challengeBody, loginBody string) *Gatherer {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("HNAP_AUTH") == "" {
+			_, _ = w.Write([]byte(challengeBody))
+			return
+		}
+		_, _ = w.Write([]byte(loginBody))
+	}))
+	t.Cleanup(srv.Close)
+
+	endpoint, err := url.Parse(srv.URL + "/HNAP1/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := New(endpoint, "admin", "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+const okChallenge = `{"LoginResponse":{"Challenge":"c","PublicKey":"k","Cookie":"u","LoginResult":"OK"}}`
+
+func TestLoginResult(t *testing.T) {
+	for _, c := range []struct {
+		name, challenge, login string
+		wantErr                string // "" for success
+	}{
+		{"ok", okChallenge, `{"LoginResponse":{"LoginResult":"OK"}}`, ""},
+		{"no result is let through", okChallenge, ``, ""},
+		{"failed", okChallenge, `{"LoginResponse":{"LoginResult":"FAILED"}}`, `LoginResult "FAILED"`},
+		{"no challenge", `{"LoginResponse":{"LoginResult":"FAILED"}}`, ``, "no login challenge"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := scriptedModem(t, c.challenge, c.login).Login()
+			switch {
+			case c.wantErr == "" && err != nil:
+				t.Fatalf("want success, got %v", err)
+			case c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
+				t.Fatalf("want an error containing %q, got %v", c.wantErr, err)
+			}
+		})
+	}
+}
