@@ -1,6 +1,32 @@
+# On a fork, version updates also need switching on: Settings > Advanced
+# Security > Dependabot version updates > Enable.
+#
+# Not covered, so updated by hand: the Go version in ci.yml (go-version, kept
+# equal to the Dockerfile's golang image) and golangci-lint's version there,
+# which must be built with at least that Go.
 version: 2
 updates:
   - package-ecosystem: 'gomod'
     directory: '/'
     schedule:
       interval: 'monthly'
+    groups:
+      go-modules:
+        patterns: ['*']
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'monthly'
+    groups:
+      actions:
+        patterns: ['*']
+
+  # The golang and alpine images in the Dockerfile.
+  - package-ecosystem: 'docker'
+    directory: '/'
+    schedule:
+      interval: 'monthly'
+    groups:
+      base-images:
+        patterns: ['*']
