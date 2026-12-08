@@ -3,25 +3,37 @@ on:
   pull_request:
   push:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: 'Test'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          # The Go the Dockerfile builds with; go.mod's go line is only the minimum.
+          go-version: '1.27'
       - name: 'go build'
         run: go build ./cmd/...
+      - name: 'go vet'
+        run: go vet ./...
       - name: 'go test'
-        run: go test -v ./...
+        run: go test -race -v ./...
   lint:
     name: 'Lint'
     runs-on: ubuntu-latest
     needs: [build]
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v3
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          skip-go-installation: true
+          go-version: '1.27'
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          # Built with Go 1.27. A golangci-lint built with an older Go than the
+          # one above can't type-check the standard library and fails.
+          version: v2.15.0

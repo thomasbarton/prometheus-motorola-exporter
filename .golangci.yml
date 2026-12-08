@@ -1,0 +1,8 @@
+version: "2"
+
+linters:
+  exclusions:
+    # golangci-lint v1's default exclusions: errcheck stays quiet about
+    # unchecked Close, Flush and similar calls.
+    presets:
+      - std-error-handling
