@@ -251,12 +251,15 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 					failures++
 				}
 				delay := nextDelay(interval, maxBackoff, failures)
-				if delay > interval {
-					log.Infof("%d failed in a row, next collection in %s", failures, delay)
-				}
 				wait := delay - time.Since(start)
 				if wait < 0 {
 					wait = 0
+				}
+				if delay > interval {
+					// delay counts from the failed collection's start, which
+					// can be 45s ago: log the wait that's actually left.
+					log.Infof("%d failed in a row, next collection in %s (%s after this one started)",
+						failures, wait.Round(time.Second), delay)
 				}
 				timer.Reset(wait)
 			case <-collectCtx.Done():
