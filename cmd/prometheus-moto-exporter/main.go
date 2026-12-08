@@ -8,11 +8,21 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/common/version"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
 	"github.com/thomasbarton/prometheus-moto-exporter/pkg/gather"
 )
+
+// The Dockerfile sets version.Version to the image tag (the commit's first
+// 10 characters), and version.Revision and version.Branch, with -ldflags -X.
+// A build without them says dev.
+func init() {
+	if version.Version == "" {
+		version.Version = "dev"
+	}
+}
 
 func main() {
 	if err := App().Execute(); err != nil {
@@ -35,9 +45,11 @@ func App() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "prometheus-moto-exporter",
-		Short: "Exporter for Motorola modems equipped with HNAP",
+		Use:     "prometheus-moto-exporter",
+		Short:   "Exporter for Motorola modems equipped with HNAP",
+		Version: version.Version,
 	}
+	cmd.SetVersionTemplate(version.Print("prometheus-moto-exporter") + "\n")
 	cmd.AddCommand(NewCheckCommand())
 
 	cmd.Flags().StringVar(&bindAddr, "bind", "127.0.0.1:9731", "http server bind address")
@@ -60,6 +72,10 @@ func App() *cobra.Command {
 		if logDebug {
 			logrus.SetLevel(logrus.DebugLevel)
 		}
+		logrus.WithFields(logrus.Fields{
+			"version":  version.Version,
+			"revision": version.GetRevision(),
+		}).Info("prometheus-moto-exporter")
 
 		parsedEndpoint, err := url.Parse(endpoint)
 		if err != nil {

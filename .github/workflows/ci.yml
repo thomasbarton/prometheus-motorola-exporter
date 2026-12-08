@@ -89,3 +89,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.tags.outputs.build_tag }}
+            REVISION=${{ github.sha }}
+            BRANCH=${{ github.ref_name }}

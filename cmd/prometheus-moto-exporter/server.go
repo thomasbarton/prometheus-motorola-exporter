@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	versioncollector "github.com/prometheus/client_golang/prometheus/collectors/version"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
@@ -90,6 +91,11 @@ func (s *Server) RegisterMetrics(reg serverRegistry) error {
 	s.registry = reg
 
 	err := s.meta.RegisterMetrics(reg)
+	if err != nil {
+		return err
+	}
+	// moto_exporter_build_info{version,revision,...} 1: which build is running.
+	err = reg.Register(versioncollector.NewCollector("moto_exporter"))
 	if err != nil {
 		return err
 	}

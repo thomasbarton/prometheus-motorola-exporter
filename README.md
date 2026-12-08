@@ -52,6 +52,7 @@ Flags:
       --max-backoff duration     after failed collections, double the wait per failure in a row up to this; 0 retries every interval
       --password string          modem HNAP password (default "motorola")
       --username string          modem HNAP username (default "admin")
+  -v, --version[=true|false]     version for prometheus-moto-exporter
 
 Use "prometheus-moto-exporter [command] --help" for more information about a command.
 ```

@@ -129,3 +129,14 @@ func TestRunReportsAPortInUse(t *testing.T) {
 		t.Fatalf("want an error about listening, got %v", err)
 	}
 }
+
+func TestBuildInfo(t *testing.T) {
+	_, reg := testServer(t)
+	n, err := testutil.GatherAndCount(reg, "moto_exporter_build_info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("%d moto_exporter_build_info series, want 1", n)
+	}
+}
