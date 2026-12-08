@@ -121,14 +121,10 @@ func (g *Gatherer) Login() error {
 	req.Header.Add("Accept", "application/json")
 
 	log.Debug("requesting challenge")
-	challengeResp, err := g.client.Do(req)
+	challengeResp, body, err := g.do("challenge", req)
 	if err != nil {
-		logrus.WithError(err).Error("unable to request challenge")
 		return err
 	}
-	// net/http keeps a connection open until its body is read to EOF or
-	// closed, and the JSON decoder below can stop before EOF.
-	defer challengeResp.Body.Close()
 	if challengeResp.StatusCode != http.StatusOK {
 		return fmt.Errorf("challenge request returned HTTP %d", challengeResp.StatusCode)
 	}
@@ -144,7 +140,7 @@ func (g *Gatherer) Login() error {
 		}
 	}{}
 
-	err = json.NewDecoder(challengeResp.Body).Decode(&hnapResponse)
+	err = json.NewDecoder(bytes.NewReader(body)).Decode(&hnapResponse)
 	if err != nil {
 		return err
 	}
@@ -197,9 +193,8 @@ func (g *Gatherer) Login() error {
 	req.AddCookie(pkCookie)
 
 	log.Debug("submitting response")
-	loginResp, err := g.client.Do(req)
+	loginResp, body, err := g.do("login", req)
 	if err != nil {
-		log.WithError(err).Error("unable to login")
 		return err
 	}
 	var loginResult struct {
@@ -207,8 +202,7 @@ func (g *Gatherer) Login() error {
 			LoginResult string
 		}
 	}
-	decodeErr := json.NewDecoder(io.LimitReader(loginResp.Body, 1<<16)).Decode(&loginResult)
-	loginResp.Body.Close()
+	decodeErr := json.NewDecoder(bytes.NewReader(body)).Decode(&loginResult)
 	result := loginResult.LoginResponse.LoginResult
 
 	log.WithFields(logrus.Fields{
@@ -276,21 +270,19 @@ func (g *Gatherer) Gather() (*Collection, error) {
 		log.Error("unable to prepare request")
 		return nil, err
 	}
-	resp, err := g.client.Do(req)
+	resp, body, err := g.do("data", req)
 	if err != nil {
-		log.WithError(err).Error("unable to complete request")
 		return nil, err
 	}
 	unlock()
 
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s returned HTTP %d", actionName, resp.StatusCode)
 	}
 
 	var response hnap.GetMultipleHNAPsResponse
 
-	err = json.NewDecoder(resp.Body).Decode(&response)
+	err = json.NewDecoder(bytes.NewReader(body)).Decode(&response)
 	if err != nil {
 		return nil, err
 	}

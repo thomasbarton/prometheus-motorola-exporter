@@ -85,6 +85,13 @@ export the two settings, the second as 0 when backoff is off.
 `moto_collection_next_timestamp_seconds` is when the next collection starts,
 so `moto_collection_next_timestamp_seconds - time()` is the wait left.
 
+Each of the three requests in a collection (`challenge`, `login`, `data`) logs
+a `modem request` line with how long each step took: `connect_ms`, `tls_ms`,
+`wait_ms` (request sent to first byte back), `took_ms`, and `bytes`. A failed
+one logs `modem request failed` with `stuck_at`, the step that didn't finish:
+`connect` (no TCP connection), `tls`, `send`, `wait` (the modem got the
+request but never answered) or `read`.
+
 ## See it - `/metrics`
 
 The metrics exported by the server will look a lot like this:
