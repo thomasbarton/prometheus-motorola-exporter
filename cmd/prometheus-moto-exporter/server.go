@@ -322,9 +322,9 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 // process, ie: not the collected data.
 type metaMetrics struct {
 	CollectionTime prometheus.Histogram
-	// Attempts counts collections by result. The device and channel gauges
-	// keep their last values after a failure, so these and LastSuccess are
-	// what say whether the values are current.
+	// Attempts counts collections by result. Unlike the device and channel
+	// gauges, which a failure clears, these and LastSuccess stay, so they say
+	// how collections are going while the modem doesn't answer.
 	Attempts    *prometheus.CounterVec
 	LastSuccess prometheus.Gauge
 }
