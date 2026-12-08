@@ -276,6 +276,7 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 		failures := 0
 		timer := time.NewTimer(0)
 		defer timer.Stop()
+		s.meta.NextCollection.SetToCurrentTime()
 		for {
 			select {
 			case <-timer.C:
@@ -297,6 +298,7 @@ func (s *Server) Run(ctx context.Context, addr string, interval, maxBackoff time
 						failures, wait.Round(time.Second), delay)
 				}
 				timer.Reset(wait)
+				s.meta.NextCollection.Set(float64(time.Now().Add(wait).UnixNano()) / 1e9)
 			case <-collectCtx.Done():
 				return nil
 			}
@@ -342,6 +344,9 @@ type metaMetrics struct {
 	// so a dashboard can say how often the exporter contacts the modem.
 	Interval   prometheus.Gauge
 	MaxBackoff prometheus.Gauge
+	// NextCollection is when the next collection starts: interval after the
+	// last one started, or later during backoff.
+	NextCollection prometheus.Gauge
 }
 
 const (
@@ -385,6 +390,12 @@ func NewMetaMetrics() *metaMetrics {
 			Name:      "max_backoff_seconds",
 			Help:      "longest time between collections after failures in a row (--max-backoff); 0 when backoff is off",
 		}),
+		NextCollection: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "collection",
+			Name:      "next_timestamp_seconds",
+			Help:      "unix time the next collection starts; in the past while one is running",
+		}),
 	}
 	// Start every result at 0 so increase() sees the first one.
 	for _, result := range []string{resultSuccess, resultLoginFailed, resultGatherFailed} {
@@ -401,6 +412,7 @@ func (m *metaMetrics) RegisterMetrics(reg prometheus.Registerer) error {
 		m.LastSuccess,
 		m.Interval,
 		m.MaxBackoff,
+		m.NextCollection,
 	}
 
 	for _, c := range cs {

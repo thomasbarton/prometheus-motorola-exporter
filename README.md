@@ -82,6 +82,8 @@ minutes, instead of retrying every `--interval`. `--event-log=false` stops
 requesting the modem's event log, which is not exported.
 `moto_collection_interval_seconds` and `moto_collection_max_backoff_seconds`
 export the two settings, the second as 0 when backoff is off.
+`moto_collection_next_timestamp_seconds` is when the next collection starts,
+so `moto_collection_next_timestamp_seconds - time()` is the wait left.
 
 ## See it - `/metrics`
 

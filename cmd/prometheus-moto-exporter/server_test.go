@@ -168,6 +168,47 @@ func TestSetSchedule(t *testing.T) {
 	}
 }
 
+func TestRunExportsTheNextCollection(t *testing.T) {
+	modem := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "<html>busy</html>", http.StatusServiceUnavailable)
+	}))
+	defer modem.Close()
+	endpoint, _ := url.Parse(modem.URL + "/HNAP1/")
+	g, err := gather.New(endpoint, "admin", "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, _ := testServer(t)
+	s.gatherer = g
+	ctx, cancel := context.WithCancel(context.Background())
+	ran := make(chan error, 1)
+	go func() { ran <- s.Run(ctx, "127.0.0.1:0", time.Hour, 0) }()
+	defer func() {
+		cancel()
+		if err := <-ran; err != nil {
+			t.Error(err)
+		}
+	}()
+
+	// The first collection starts at once and fails; the next is an
+	// interval after it started.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		next := time.Unix(0, int64(testutil.ToFloat64(s.meta.NextCollection)*1e9))
+		if until := time.Until(next); until > 30*time.Minute {
+			if until > time.Hour {
+				t.Fatalf("next collection in %v, want at most an hour", until)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("next collection still at %v after the first one failed", next)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestRunReportsAPortInUse(t *testing.T) {
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
